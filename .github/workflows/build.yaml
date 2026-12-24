@@ -3,7 +3,8 @@ name: Build
 on:
   push:
     branches:
-    - master
+      - master
+      - "dev/**"
   pull_request:
   workflow_dispatch:
 
@@ -15,23 +16,61 @@ jobs:
       fail-fast: false
       matrix:
         include:
-        - name: Linux
-          os: ubuntu-latest
-        - name: Mac
-          os: macos-latest
+          - name: Linux
+            os: ubuntu-latest
+          - name: Mac
+            os: macos-latest
     steps:
-    - uses: actions/checkout@v3
-    - uses: actions/setup-python@v4
-      with:
-        python-version: '3.10'
-    - name: Install dependencies for Linux
-      if: ${{ matrix.name == 'Linux' }}
-      run: |
-        sudo apt update
-        sudo apt install -y libsdl2-dev
-    - name: Install dependencies for Mac
-      if: ${{ matrix.name == 'Mac' }}
-      run: |
-        brew install sdl2 coreutils
-    - name: Build
-      run: make -j$(nproc) zelda3
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies for Linux
+        if: ${{ matrix.name == 'Linux' }}
+        run: |
+          sudo apt update
+          sudo apt install -y libsdl2-dev
+      - name: Install dependencies for Mac
+        if: ${{ matrix.name == 'Mac' }}
+        run: brew install sdl2 coreutils
+      - name: Build
+        run: make -j2 zelda3
+
+  build-windows:
+    name: Windows x64 baseline
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            make
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-SDL2
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-python
+            mingw-w64-x86_64-python-pip
+      - name: Install asset-tool Python dependencies
+        shell: msys2 {0}
+        run: python -m pip install --user pillow pyyaml
+      - name: Compile Windows executable (no ROM/assets required)
+        shell: msys2 {0}
+        run: make -j2 zelda3.exe
+      - name: Package executable and SDL runtime
+        shell: msys2 {0}
+        run: |
+          mkdir -p dist
+          cp zelda3.exe dist/
+          cp /mingw64/bin/SDL2.dll dist/
+          cp -r shaders dist/ 2>/dev/null || true
+          cd dist
+          7z a ../zelda3-REMAKE-Windows-x64.zip .
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: zelda3-REMAKE-Windows-x64
+          path: zelda3-REMAKE-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
